@@ -1,0 +1,29 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local SQLite databases & journals (user progress / eval DBs)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.sqlite
+*.sqlite3
+
+# Session exports & staging artifacts
+staging/
+*-flashcards.md
+*-flashcards.tsv
+*-recap-sheet.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

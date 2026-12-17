@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Skill auto-discovered from ./.opencode/skills/knowledge-rinser/SKILL.md (ID: knowledge-rinser).
+  "mcp": {
+    "servers": {
+      "knowledge-rinser": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "uv",
+          "run",
+          "--project",
+          ".",
+          "python",
+          "-m",
+          "knowledge_rinser.mcp_server",
+          "--seed-paging",
+        ],
+        "cwd": ".",
+        "environment": {
+          "KNOWLEDGE_RINSER_DB": "./data/knowledge_rinser.db",
+          "PYTHONUNBUFFERED": "1",
+        },
+      },
+    },
+  },
+}

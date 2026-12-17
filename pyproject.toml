@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "knowledge-rinser"
+version = "0.1.0"
+description = "Local MCP stdio server + SQLite Knowledge Graph, FIRe Spaced Repetition Compression, Anti-Reward-Hack Border Finder, and 4-Archetype Student Simulator."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+knowledge-rinser = "knowledge_rinser.cli:main"
+knowledge-rinser-mcp = "knowledge_rinser.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
