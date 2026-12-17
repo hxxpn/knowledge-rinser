@@ -88,6 +88,15 @@ uv run --project . knowledge-rinser front
 uv run --project . knowledge-rinser simulate
 ```
 
+### Pre-Built Curriculum Pack: Apache Kafka Internals (`curricula/kafka-internals/`)
+Includes a clean, pre-rinsed SQLite curriculum DB (`kafka_internals.db`, 3.7 MB) with **12 Kafka Internals scopes** (`kafka_00`–`kafka_11`: **117 active nodes, 402 KPs, 988 rinsed questions**, plus `memory_paging`), along with the full codebase-first subsystem inventories (`inventory/`), curriculum plan, and code-vs-book discrepancy findings (`KAFKA_CURRICULUM_MAP.md`).
+
+To reuse it immediately as your live DB:
+```powershell
+Copy-Item .\curricula\kafka-internals\kafka_internals.db .\data\knowledge_rinser.db
+# or point KNOWLEDGE_RINSER_DB directly at ./curricula/kafka-internals/kafka_internals.db
+```
+
 ### Use in OpenCode V2
 - **Project-local:** Open this repository in OpenCode; `.opencode/skills/knowledge-rinser/SKILL.md` (`@knowledge-rinser`) and `opencode.jsonc` (`knowledge-rinser` MCP) load automatically.
 - **Global install (available in every directory):**
