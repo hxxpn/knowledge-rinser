@@ -11,7 +11,13 @@ from typing import Any
 from . import __version__
 from .border import record_attempt
 from .db import KnowledgeRinserDB
-from .fire import get_learner_mastery, select_next_task
+from .fire import (
+    generate_interleaved_quiz,
+    get_due_reviews,
+    get_learner_mastery,
+    resolve_day,
+    select_next_task,
+)
 from .seed_paging import SCOPE_ID, seed_memory_paging
 from .simulator import run_rinse_report
 
@@ -246,6 +252,89 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "kg_get_node_detail",
+        "description": "Fetch full details for a single node: summary, sources, mental model notes, prerequisites, encompassing/contrast edges, all KPs, and all questions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "node_id": {"type": "string"},
+            },
+            "required": ["node_id"],
+        },
+    },
+    {
+        "name": "kg_search",
+        "description": "Search across scopes, nodes, KPs, questions, and source citations by keyword (e.g. 'KIP-848', 'ISR', 'sendfile').",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "scope_id": {"type": "string", "description": "Optional scope filter."},
+                "limit": {"type": "integer", "default": 20},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "learner_upsert_student",
+        "description": "Create or tune a learner profile (ability, forgetting_rate, working_memory_slots, archetype).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "name": {"type": "string"},
+                "archetype": {"type": "string", "enum": ["human", "weak", "parrot", "normal", "strong"], "default": "human"},
+                "ability": {"type": "number", "default": 1.0},
+                "working_memory_slots": {"type": "integer", "default": 4},
+                "slip_rate": {"type": "number", "default": 0.05},
+                "bluff_tendency": {"type": "number", "default": 0.0},
+                "forgetting_rate": {"type": "number", "default": 1.0},
+            },
+            "required": ["student_id"],
+        },
+    },
+    {
+        "name": "learner_get_due_reviews",
+        "description": "Cross-scope (or single-scope) daily spaced-repetition inbox with FIRe Spaced Repetition Compression. Omit current_day to use real UTC calendar days.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "scope_id": {"type": "string", "description": "Optional; omit to check due reviews across ALL scopes."},
+                "current_day": {"type": "number", "description": "Optional; omit for real elapsed calendar days."},
+            },
+            "required": ["student_id"],
+        },
+    },
+    {
+        "name": "learner_generate_quiz",
+        "description": "Generate a Math-Academy-style unguided interleaved retention quiz across due, fragile/FIRe-gated, and mastered nodes (single scope or cross-scope).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "scope_id": {"type": "string", "description": "Optional; omit for a cross-scope retention quiz."},
+                "count": {"type": "integer", "default": 5},
+                "current_day": {"type": "number", "description": "Optional; omit for real elapsed calendar days."},
+            },
+            "required": ["student_id"],
+        },
+    },
+    {
+        "name": "learner_get_attempt_history",
+        "description": "Inspect recent learner attempts and diagnosis breakdown (GENUINE_GRASP, PARROTING, LOCALIZED_GAP, LOST, SLIP).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "scope_id": {"type": "string"},
+                "node_id": {"type": "string"},
+                "limit": {"type": "integer", "default": 25},
+            },
+            "required": ["student_id"],
+        },
+    },
+    {
         "name": "sim_run_rinse_report",
         "description": "Run the 4-archetype Weak / Parrot / Normal / Strong student simulator, question rinsing audit, and 30-day FIRe compression benchmark.",
         "inputSchema": {
@@ -343,6 +432,60 @@ class KnowledgeRinserMCPServer:
                 reason=arguments.get("reason", "Dynamic floor-breaking triggered by learner gap"),
             )
 
+        if name == "kg_get_node_detail":
+            return self.db.get_node_detail(arguments["node_id"])
+
+        if name == "kg_search":
+            return self.db.search_kg(
+                query=arguments["query"],
+                scope_id=arguments.get("scope_id"),
+                limit=int(arguments.get("limit", 20)),
+            )
+
+        if name == "learner_upsert_student":
+            sid = arguments["student_id"]
+            return self.db.upsert_student(
+                student_id=sid,
+                name=arguments.get("name", sid),
+                archetype=arguments.get("archetype", "human"),
+                ability=float(arguments.get("ability", 1.0)),
+                working_memory_slots=int(arguments.get("working_memory_slots", 4)),
+                slip_rate=float(arguments.get("slip_rate", 0.05)),
+                bluff_tendency=float(arguments.get("bluff_tendency", 0.0)),
+                forgetting_rate=float(arguments.get("forgetting_rate", 1.0)),
+            )
+
+        if name == "learner_get_due_reviews":
+            sid = arguments["student_id"]
+            self._ensure_student(sid)
+            return get_due_reviews(
+                self.db,
+                student_id=sid,
+                scope_id=arguments.get("scope_id"),
+                current_day=arguments.get("current_day"),
+            )
+
+        if name == "learner_generate_quiz":
+            sid = arguments["student_id"]
+            self._ensure_student(sid)
+            return generate_interleaved_quiz(
+                self.db,
+                student_id=sid,
+                scope_id=arguments.get("scope_id"),
+                count=int(arguments.get("count", 5)),
+                current_day=arguments.get("current_day"),
+            )
+
+        if name == "learner_get_attempt_history":
+            sid = arguments["student_id"]
+            self._ensure_student(sid)
+            return self.db.get_attempt_history(
+                student_id=sid,
+                scope_id=arguments.get("scope_id"),
+                node_id=arguments.get("node_id"),
+                limit=int(arguments.get("limit", 25)),
+            )
+
         if name == "learner_get_next_task":
             sid = arguments["student_id"]
             self._ensure_student(sid)
@@ -350,7 +493,7 @@ class KnowledgeRinserMCPServer:
                 self.db,
                 student_id=sid,
                 scope_id=arguments.get("scope_id", SCOPE_ID),
-                current_day=float(arguments.get("current_day", 0.0)),
+                current_day=resolve_day(arguments.get("current_day")),
             )
 
         if name == "learner_get_mastery":
@@ -360,7 +503,7 @@ class KnowledgeRinserMCPServer:
                 self.db,
                 student_id=sid,
                 scope_id=arguments.get("scope_id", SCOPE_ID),
-                current_day=float(arguments.get("current_day", 0.0)),
+                current_day=resolve_day(arguments.get("current_day")),
             )
 
         if name == "learner_record_attempt":
@@ -370,7 +513,7 @@ class KnowledgeRinserMCPServer:
                 self.db,
                 student_id=sid,
                 node_id=arguments["node_id"],
-                simulated_day=float(arguments.get("simulated_day", 0.0)),
+                simulated_day=resolve_day(arguments.get("simulated_day")),
                 answer_text=arguments.get("answer_text", ""),
                 diagnosis=arguments.get("diagnosis"),
                 kp_id=arguments.get("kp_id"),
@@ -415,7 +558,7 @@ class KnowledgeRinserMCPServer:
         if name == "kg_list_scopes":
             return self.db.list_scopes(
                 student_id=arguments.get("student_id"),
-                current_day=float(arguments.get("current_day", 0.0)),
+                current_day=resolve_day(arguments.get("current_day")),
             )
 
         if name == "learner_export_session":
@@ -424,7 +567,7 @@ class KnowledgeRinserMCPServer:
             return self.db.export_session_summary(
                 student_id=sid,
                 scope_id=arguments["scope_id"],
-                current_day=float(arguments.get("current_day", 0.0)),
+                current_day=resolve_day(arguments.get("current_day")),
             )
 
         if name == "sim_run_rinse_report":

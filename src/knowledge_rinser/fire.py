@@ -3,9 +3,35 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from datetime import datetime, timezone
 from typing import Any
 
 from .db import KnowledgeRinserDB
+
+EPOCH_2026_UTC = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
+
+
+def resolve_day(day: float | None = None) -> float:
+    """Return explicit simulated day if given, else real elapsed UTC days since 2026-01-01."""
+    if day is not None:
+        return float(day)
+    return round((datetime.now(timezone.utc).timestamp() - EPOCH_2026_UTC) / 86400.0, 3)
+
+
+def compute_timeliness_discount(
+    current_day: float, last_seen_day: float | None, due_day: float
+) -> float:
+    """Math Academy FIRe early-repetition discount delta in [0.15, 1.0].
+
+    Implicit repetitions arriving well before a topic's due date count for a smaller fraction
+    so repeated drills in the same sitting do not inflate intervals artificially.
+    """
+    if last_seen_day is None or due_day <= last_seen_day or current_day >= due_day:
+        return 1.0
+    elapsed = max(0.0, float(current_day) - float(last_seen_day))
+    scheduled_span = float(due_day) - float(last_seen_day)
+    ratio = elapsed / max(scheduled_span, 1e-6)
+    return round(max(0.15, min(1.0, ratio)), 4)
 
 ROLE_PRIORITY = {
     "dynamic_remedial": 0,
@@ -123,7 +149,12 @@ def propagate_fire_credit(
         if desc_node is None:
             continue
         desc_state = db.get_or_create_mastery(student_id, desc_id)
-        credit = round(min(1.0, float(base_credit) * path_weight), 4)
+        timeliness = compute_timeliness_discount(
+            current_day=current_day,
+            last_seen_day=desc_state.get("last_seen_day"),
+            due_day=float(desc_state.get("due_day") or 0.0),
+        )
+        credit = round(min(1.0, float(base_credit) * path_weight * timeliness), 4)
         if credit <= 0.0:
             continue
 
@@ -160,6 +191,7 @@ def propagate_fire_credit(
             {
                 "node_id": desc_id,
                 "path_weight": path_weight,
+                "timeliness_discount": timeliness,
                 "credit_added": credit,
                 "old_reps": old_reps,
                 "new_reps": new_reps,
@@ -590,4 +622,180 @@ def select_next_task(
         "compressed_due_nodes": [],
         "horizon_nodes": horizon_nodes,
         "reason": f"All active nodes in scope '{scope_id}' are mastered! Explore horizon topics next.",
+    }
+
+
+def get_due_reviews(
+    db: KnowledgeRinserDB,
+    student_id: str,
+    scope_id: str | None = None,
+    current_day: float | None = None,
+) -> dict[str, Any]:
+    """Cross-scope (or single-scope) daily spaced-repetition inbox with FIRe compression."""
+    day = resolve_day(current_day)
+    student = db.get_student(student_id)
+    if student is None:
+        raise ValueError(f"Student '{student_id}' does not exist.")
+
+    scope_ids = (
+        [scope_id]
+        if scope_id
+        else [r["scope_id"] for r in db.conn.execute("SELECT scope_id FROM scopes ORDER BY created_at, scope_id").fetchall()]
+    )
+
+    all_due: list[dict[str, Any]] = []
+    compressed_plan: list[dict[str, Any]] = []
+
+    for sc in scope_ids:
+        mastery = get_learner_mastery(db, student_id, sc, current_day=day)
+        due_list = mastery["due_topics"]
+        if not due_list:
+            continue
+        for item in due_list:
+            all_due.append({"scope_id": sc, **item})
+
+        # Compute greedy FIRe compressed set-cover over due nodes in this scope
+        uncovered = {d["node_id"] for d in due_list}
+        active_nodes = [n for n in db.list_nodes(sc) if n["node_role"] != "horizon"]
+        node_map = {n["node_id"]: n for n in active_nodes}
+        mastery_map = db.get_student_mastery_map(student_id, sc)
+
+        while uncovered:
+            best_nid: str | None = None
+            best_cov: set[str] = set()
+            for nid, node in node_map.items():
+                st = mastery_map[nid]
+                if nid not in uncovered and st["reps"] <= 0.0:
+                    continue
+                ls = compute_learning_speed(student["ability"], node["difficulty"])
+                cov = {nid} if nid in uncovered else set()
+                if ls >= 1.0:
+                    for desc_id in compute_encompassing_reach(db, sc, nid, min_weight=0.25):
+                        if desc_id in uncovered:
+                            cov.add(desc_id)
+                if nid not in uncovered and len(cov) < 2:
+                    continue
+                if len(cov) > len(best_cov):
+                    best_nid = nid
+                    best_cov = cov
+
+            if best_nid is None:
+                best_nid = sorted(uncovered)[0]
+                best_cov = {best_nid}
+
+            chosen = node_map[best_nid]
+            ls = compute_learning_speed(student["ability"], chosen["difficulty"])
+            compressed_plan.append(
+                {
+                    "scope_id": sc,
+                    "review_node_id": best_nid,
+                    "title": chosen["title"],
+                    "learning_speed": ls,
+                    "fire_compressed": len(best_cov) > 1 and ls >= 1.0,
+                    "covers_due_nodes": sorted(best_cov),
+                }
+            )
+            uncovered -= best_cov
+
+    compression_ratio = round(len(all_due) / len(compressed_plan), 2) if compressed_plan else 1.0
+    return {
+        "student_id": student_id,
+        "scope_id": scope_id,
+        "current_day": day,
+        "total_due_nodes": len(all_due),
+        "compressed_review_count": len(compressed_plan),
+        "compression_ratio": compression_ratio,
+        "recommended_compressed_tasks": compressed_plan,
+        "all_due_topics": all_due,
+    }
+
+
+def generate_interleaved_quiz(
+    db: KnowledgeRinserDB,
+    student_id: str,
+    scope_id: str | None = None,
+    count: int = 5,
+    current_day: float | None = None,
+) -> dict[str, Any]:
+    """Math Academy-style unguided interleaved retention quiz across due, fragile, and mastered nodes."""
+    day = resolve_day(current_day)
+    student = db.get_student(student_id)
+    if student is None:
+        raise ValueError(f"Student '{student_id}' does not exist.")
+    target_count = max(1, min(int(count), 20))
+
+    scope_ids = (
+        [scope_id]
+        if scope_id
+        else [r["scope_id"] for r in db.conn.execute("SELECT scope_id FROM scopes ORDER BY created_at, scope_id").fetchall()]
+    )
+
+    candidates: list[tuple[tuple[int, float, float], str, dict[str, Any], dict[str, Any]]] = []
+    for sc in scope_ids:
+        mastery_map = db.get_student_mastery_map(student_id, sc)
+        for n in db.list_nodes(sc):
+            if n["node_role"] == "horizon":
+                continue
+            st = mastery_map[n["node_id"]]
+            if st["status"] == "unseen" and st["reps"] <= 0.0:
+                continue
+            ls = compute_learning_speed(student["ability"], n["difficulty"])
+            is_due = (st["reps"] > 0.0 and day >= st["due_day"]) or st["status"] in ("struggling", "remediating")
+            has_failures = bool(st.get("failure_notes"))
+            # Priority bucket: 0 = overdue/struggling, 1 = fragile/FIRe-gated, 2 = mastered retention check
+            if is_due:
+                bucket = 0
+                urgency = -(day - float(st["due_day"]))
+            elif has_failures or ls < 1.0:
+                bucket = 1
+                urgency = float(st["mastery_score"])
+            else:
+                bucket = 2
+                urgency = float(st.get("last_seen_day") or 0.0)
+            candidates.append(((bucket, urgency, -float(n["difficulty"])), sc, n, st))
+
+    candidates.sort(key=lambda item: item[0])
+    quiz_items: list[dict[str, Any]] = []
+    for (bucket, _, _), sc, node, st in candidates:
+        if len(quiz_items) >= target_count:
+            break
+        kp, q = _pick_question_for_node(db, student_id, node["node_id"], prefer_anti_echo=True)
+        if q is None:
+            continue
+        reason_label = (
+            "due_spaced_review"
+            if bucket == 0
+            else ("fragile_or_fire_gated" if bucket == 1 else "retention_verification")
+        )
+        quiz_items.append(
+            {
+                "item_index": len(quiz_items) + 1,
+                "scope_id": sc,
+                "node_id": node["node_id"],
+                "node_title": node["title"],
+                "kp_id": kp["kp_id"] if kp else None,
+                "question_id": q["question_id"],
+                "bloom_level": q["bloom_level"],
+                "question_kind": q["question_kind"],
+                "is_anti_echo": q["is_anti_echo"],
+                "selection_reason": reason_label,
+                "prompt": q["prompt"],
+                "code_snippet": q["code_snippet"],
+                "code_lang": q["code_lang"],
+                "current_reps": st["reps"],
+            }
+        )
+
+    return {
+        "student_id": student_id,
+        "scope_id": scope_id,
+        "current_day": day,
+        "quiz_mode": "unguided_interleaved_no_hints",
+        "item_count": len(quiz_items),
+        "instructions": (
+            "Deliver one item at a time with ZERO hints or worked examples. "
+            "Record each answer with learner_record_attempt(assisted=false). "
+            "Any miss triggers FIRe upward penalty and targeted remediation after the quiz."
+        ),
+        "items": quiz_items,
     }

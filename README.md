@@ -57,11 +57,15 @@ knowledge-rinser/
 
 ---
 
-## 14 MCP Tools (`knowledge-rinser`)
+## 20 MCP Tools (`knowledge-rinser`)
+
+*(Omit `current_day` / `simulated_day` in live human sessions to automatically track real elapsed UTC calendar days.)*
 
 | Tool | Purpose |
 | :--- | :--- |
 | `kg_list_scopes` | List all scopes, counts, known human students, and cross-scope learner progress |
+| `kg_search` | Keyword search across scopes, nodes, KPs, questions, and source citations |
+| `kg_get_node_detail` | Fetch a single node's full details, citations, edges, KPs, and all questions |
 | `kg_create_scope` | Create/update a scope with Abstraction Axioms and mastery gate |
 | `kg_upsert_node` | Create/update a concept node (Bloom capped at L4) |
 | `kg_upsert_edge` | Add `PREREQUISITE`, `ENCOMPASSING`, or `CONTRASTS_WITH` edge (enforces DAG acyclicity) |
@@ -69,9 +73,13 @@ knowledge-rinser/
 | `kg_get_knowledge_front` | Topologically layered Knowledge Front + coherence audit |
 | `kg_get_prerequisites` | Direct/recursive prerequisites, KP key prereqs, encompassing edges, axiom boundary |
 | `kg_expand_floor_node` | Dynamic floor-breaking write-back (blocks expansion below `bedrock_tier = 1`) |
+| `learner_upsert_student` | Create or tune a learner profile (`ability`, `forgetting_rate`, `working_memory_slots`) |
+| `learner_get_due_reviews` | Cross-scope (or single-scope) daily spaced-repetition inbox with FIRe compression |
+| `learner_generate_quiz` | Math-Academy-style unguided interleaved retention quiz across due/fragile/mastered nodes |
+| `learner_get_attempt_history` | Inspect recent learner attempts and diagnosis breakdown |
 | `learner_get_next_task` | Remediation-first → Spaced Repetition Compression → Frontier selector |
 | `learner_get_mastery` | Per-node mastery, learning speed, due reviews, active remediation stack |
-| `learner_record_attempt` | Anti-reward-hack grading, FIRe updates, optional `is_placement` conditional clearing |
+| `learner_record_attempt` | Anti-reward-hack grading, FIRe updates (with early-review discount), optional `is_placement` |
 | `learner_push_or_pop_remediation` | Manage recursive step-back remediation stack |
 | `learner_export_session` | Grounded Mode E export (mastered, FIRe-gated, misconceptions, contrast axes) |
 | `sim_run_rinse_report` | Sandboxed 4-archetype rinsing + 30-day FIRe compression benchmark |

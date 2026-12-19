@@ -12,7 +12,7 @@ from knowledge_rinser.db import KnowledgeRinserDB
 from knowledge_rinser.mcp_server import KnowledgeRinserMCPServer, SERVER_NAME, TOOL_DEFINITIONS
 from knowledge_rinser.seed_paging import SCOPE_ID, seed_memory_paging
 
-EXPECTED_14_TOOLS = {
+EXPECTED_20_TOOLS = {
     "kg_list_scopes",
     "kg_create_scope",
     "kg_upsert_node",
@@ -20,9 +20,15 @@ EXPECTED_14_TOOLS = {
     "kg_upsert_kp_and_question",
     "kg_get_knowledge_front",
     "kg_get_prerequisites",
+    "kg_get_node_detail",
+    "kg_search",
     "kg_expand_floor_node",
+    "learner_upsert_student",
     "learner_get_next_task",
     "learner_get_mastery",
+    "learner_get_due_reviews",
+    "learner_generate_quiz",
+    "learner_get_attempt_history",
     "learner_record_attempt",
     "learner_push_or_pop_remediation",
     "learner_export_session",
@@ -30,10 +36,62 @@ EXPECTED_14_TOOLS = {
 }
 
 
-def test_mcp_server_exposes_exact_14_tools() -> None:
+def test_mcp_server_exposes_exact_20_tools() -> None:
     tool_names = {t["name"] for t in TOOL_DEFINITIONS}
-    assert len(TOOL_DEFINITIONS) == 14
-    assert tool_names == EXPECTED_14_TOOLS
+    assert len(TOOL_DEFINITIONS) == 20
+    assert tool_names == EXPECTED_20_TOOLS
+
+
+def test_new_query_review_quiz_and_timeliness_tools() -> None:
+    with KnowledgeRinserDB(":memory:") as db:
+        seed_memory_paging(db)
+        srv = KnowledgeRinserMCPServer(db)
+
+        # kg_search & kg_get_node_detail
+        found = srv.call_tool("kg_search", {"query": "TLB"})
+        assert found["total_matches"] >= 1
+        detail = srv.call_tool("kg_get_node_detail", {"node_id": "tlb_caching"})
+        assert detail["node"]["node_id"] == "tlb_caching"
+        assert detail["question_count"] >= 1
+
+        # learner_upsert_student
+        st = srv.call_tool("learner_upsert_student", {"student_id": "alice", "ability": 1.25, "forgetting_rate": 0.9})
+        assert st["ability"] == 1.25
+
+        # Place on basic_paging_model on day 1.0 -> clears foundational basics (due on day 3.0)
+        q_bp = db.list_questions(node_id="basic_paging_model")[0]
+        srv.call_tool(
+            "learner_record_attempt",
+            {
+                "student_id": "alice",
+                "node_id": "basic_paging_model",
+                "question_id": q_bp["question_id"],
+                "simulated_day": 1.0,
+                "answer_text": q_bp["expected_answer"],
+                "diagnosis": "GENUINE_GRASP",
+                "is_placement": True,
+            },
+        )
+
+        # Check due reviews on day 10.0 -> FIRe compresses multiple due basics into fewer review tasks
+        due = srv.call_tool("learner_get_due_reviews", {"student_id": "alice", "current_day": 10.0})
+        assert due["total_due_nodes"] >= 4
+        assert due["compressed_review_count"] < due["total_due_nodes"]
+        assert due["compression_ratio"] > 1.0
+
+        # Generate Math-Academy-style unguided interleaved quiz
+        quiz = srv.call_tool("learner_generate_quiz", {"student_id": "alice", "count": 4, "current_day": 10.0})
+        assert quiz["item_count"] >= 3
+        assert quiz["quiz_mode"] == "unguided_interleaved_no_hints"
+
+        # Attempt history reflects recorded attempt
+        hist = srv.call_tool("learner_get_attempt_history", {"student_id": "alice"})
+        assert hist["count"] == 1
+        assert hist["diagnosis_counts"]["GENUINE_GRASP"] == 1
+
+        # Omitting current_day uses real calendar day (> 0, not 0.0)
+        real_day_due = srv.call_tool("learner_get_due_reviews", {"student_id": "alice"})
+        assert real_day_due["current_day"] > 100.0
 
 
 def test_kg_list_scopes_and_export_session() -> None:
@@ -120,7 +178,7 @@ def test_mcp_stdio_subprocess_end_to_end(tmp_path: Path) -> None:
         # 4. tools/list
         list_resp = send_and_recv({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         listed_names = {t["name"] for t in list_resp["result"]["tools"]}
-        assert listed_names == EXPECTED_14_TOOLS
+        assert listed_names == EXPECTED_20_TOOLS
 
         # 5. tools/call: kg_get_knowledge_front
         front_resp = send_and_recv(

@@ -346,6 +346,138 @@ class KnowledgeRinserDB:
         ]
         return {"scopes": scopes_out, "scope_count": len(scopes_out), "human_students": human_students}
 
+    def get_node_detail(self, node_id: str) -> dict[str, Any]:
+        """Return full single-node detail: metadata, sources, edges, KPs, and all questions."""
+        node = self.get_node(node_id)
+        if node is None:
+            raise ValueError(f"Node '{node_id}' does not exist.")
+        prereqs = self.get_prerequisites(node_id)
+        contrasts = [
+            {
+                "other_node_id": e["dst_node_id"] if e["src_node_id"] == node_id else e["src_node_id"],
+                "axis_or_note": e["axis_or_note"],
+            }
+            for e in self.list_edges(node["scope_id"], "CONTRASTS_WITH")
+            if e["src_node_id"] == node_id or e["dst_node_id"] == node_id
+        ]
+        kps_full = []
+        for kp in self.list_kps(node_id):
+            kps_full.append({**kp, "questions": self.list_questions(kp_id=kp["kp_id"])})
+        return {
+            "node": node,
+            "direct_prerequisites": prereqs["direct_prerequisites"],
+            "encompasses": prereqs["encompasses"],
+            "encompassed_by": prereqs["encompassed_by"],
+            "contrasts_with": contrasts,
+            "is_axiom_boundary": prereqs["is_axiom_boundary"],
+            "can_fracture_floor": prereqs["can_fracture_floor"],
+            "knowledge_points": kps_full,
+            "question_count": sum(len(k["questions"]) for k in kps_full),
+        }
+
+    def search_kg(
+        self, query: str, scope_id: str | None = None, limit: int = 20
+    ) -> dict[str, Any]:
+        """Keyword search across nodes, KPs, questions, and citations (optionally filtered by scope)."""
+        q_like = f"%{query.strip()}%"
+        lim = max(1, min(int(limit), 100))
+
+        if scope_id:
+            node_rows = self.conn.execute(
+                """
+                SELECT node_id, scope_id, title, summary, node_role, bloom_ceiling
+                FROM nodes
+                WHERE scope_id = ?
+                  AND (title LIKE ? OR summary LIKE ? OR mental_model_notes LIKE ? OR sources_json LIKE ? OR node_id LIKE ?)
+                LIMIT ?
+                """,
+                (scope_id, q_like, q_like, q_like, q_like, q_like, lim),
+            ).fetchall()
+            q_rows = self.conn.execute(
+                """
+                SELECT q.question_id, q.kp_id, kp.node_id, n.scope_id, q.bloom_level, q.question_kind, q.prompt
+                FROM questions q
+                JOIN knowledge_points kp ON kp.kp_id = q.kp_id
+                JOIN nodes n ON n.node_id = kp.node_id
+                WHERE n.scope_id = ? AND (q.prompt LIKE ? OR q.expected_answer LIKE ?)
+                LIMIT ?
+                """,
+                (scope_id, q_like, q_like, lim),
+            ).fetchall()
+        else:
+            node_rows = self.conn.execute(
+                """
+                SELECT node_id, scope_id, title, summary, node_role, bloom_ceiling
+                FROM nodes
+                WHERE title LIKE ? OR summary LIKE ? OR mental_model_notes LIKE ? OR sources_json LIKE ? OR node_id LIKE ?
+                LIMIT ?
+                """,
+                (q_like, q_like, q_like, q_like, q_like, lim),
+            ).fetchall()
+            q_rows = self.conn.execute(
+                """
+                SELECT q.question_id, q.kp_id, kp.node_id, n.scope_id, q.bloom_level, q.question_kind, q.prompt
+                FROM questions q
+                JOIN knowledge_points kp ON kp.kp_id = q.kp_id
+                JOIN nodes n ON n.node_id = kp.node_id
+                WHERE q.prompt LIKE ? OR q.expected_answer LIKE ?
+                LIMIT ?
+                """,
+                (q_like, q_like, lim),
+            ).fetchall()
+
+        return {
+            "query": query,
+            "scope_id": scope_id,
+            "node_matches": [dict(r) for r in node_rows],
+            "question_matches": [dict(r) for r in q_rows],
+            "total_matches": len(node_rows) + len(q_rows),
+        }
+
+    def get_attempt_history(
+        self,
+        student_id: str,
+        scope_id: str | None = None,
+        node_id: str | None = None,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        """Inspect recent learner attempts with diagnosis breakdown."""
+        lim = max(1, min(int(limit), 200))
+        clauses = ["a.student_id = ?"]
+        params: list[Any] = [student_id]
+        if scope_id:
+            clauses.append("n.scope_id = ?")
+            params.append(scope_id)
+        if node_id:
+            clauses.append("a.node_id = ?")
+            params.append(node_id)
+        where = " AND ".join(clauses)
+        rows = self.conn.execute(
+            f"""
+            SELECT a.attempt_id, n.scope_id, a.node_id, n.title AS node_title, a.kp_id, a.question_id,
+                   a.simulated_day, a.diagnosis, a.assisted, a.credit_awarded, a.notes, a.created_at
+            FROM attempts a
+            JOIN nodes n ON n.node_id = a.node_id
+            WHERE {where}
+            ORDER BY a.attempt_id DESC
+            LIMIT ?
+            """,
+            (*params, lim),
+        ).fetchall()
+        items = [dict(r) for r in rows]
+        diag_counts: dict[str, int] = {}
+        for it in items:
+            d = it["diagnosis"]
+            diag_counts[d] = diag_counts.get(d, 0) + 1
+        return {
+            "student_id": student_id,
+            "scope_id": scope_id,
+            "node_id": node_id,
+            "count": len(items),
+            "diagnosis_counts": diag_counts,
+            "attempts": items,
+        }
+
     def export_session_summary(
         self, student_id: str, scope_id: str, current_day: float = 0.0
     ) -> dict[str, Any]:

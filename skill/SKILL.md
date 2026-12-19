@@ -40,11 +40,13 @@ Enforce every rule below without exception:
 
 ## MCP Tool Reference (`knowledge-rinser`)
 
-Invoke these 14 tools on the `knowledge-rinser` MCP server. In OpenCode V2 Code Mode (default), call `await tools["knowledge-rinser"].<tool_name>({ ... })` inside `execute` (or call `knowledge-rinser_<tool_name>` directly if `codemode: false`).
+Invoke these 20 tools on the `knowledge-rinser` MCP server. In OpenCode V2 Code Mode (default), call `await tools["knowledge-rinser"].<tool_name>({ ... })` inside `execute` (or call `knowledge-rinser_<tool_name>` directly if `codemode: false`). **Omit `current_day` / `simulated_day` during live human sessions** so the server automatically uses real elapsed UTC calendar days for spaced repetition!
 
 | Tool | Use When |
 | :--- | :--- |
-| `kg_list_scopes` | **Call first on any new session** to discover existing scopes, node/question counts, and cross-scope learner progress (never guess scope IDs with `try/catch`). |
+| `kg_list_scopes` | **Call first on any new session** to discover existing scopes, counts, and cross-scope learner progress. |
+| `kg_search` | Keyword search across scopes, nodes, KPs, questions, and source citations (`query`, optional `scope_id`). |
+| `kg_get_node_detail` | Inspect one node's full details, citations, edges, KPs, and all questions in 1 call. |
 | `kg_create_scope` | Creating/updating a curriculum scope with `spine_source`, `abstraction_axioms`, and `mastery_gate`. |
 | `kg_upsert_node` | Creating/updating a concept node (`core`, `load_bearing_basic`, `floor_boundary`, `dynamic_remedial`, `horizon`). |
 | `kg_upsert_edge` | Adding `PREREQUISITE`, `ENCOMPASSING` (`0 < weight <= 1`), or `CONTRASTS_WITH` (comparison axis) edges. |
@@ -52,9 +54,13 @@ Invoke these 14 tools on the `knowledge-rinser` MCP server. In OpenCode V2 Code 
 | `kg_get_knowledge_front` | Inspecting the holistic 3-zone graph, Abstraction Axioms, contrast pairs, and structural coherence audit (`scope_id`). |
 | `kg_get_prerequisites` | Tracing prerequisite chains, encompassing weights, and bedrock/axiom boundaries around a node. |
 | `kg_expand_floor_node` | Writing back canonicalized `dynamic_remedial` bridge nodes during Dynamic Floor-Breaking (stops at `bedrock`). |
+| `learner_upsert_student` | Creating or tuning a learner profile (`ability`, `forgetting_rate`, `working_memory_slots`). |
+| `learner_get_due_reviews` | Checking the cross-scope (or single-scope) daily spaced-repetition inbox with FIRe compression. |
+| `learner_generate_quiz` | Running a Math-Academy-style unguided interleaved retention quiz (zero hints, anti-echo questions). |
+| `learner_get_attempt_history` | Inspecting past attempts and diagnosis counts (`GENUINE_GRASP`, `PARROTING`, `LOCALIZED_GAP`, `LOST`, `SLIP`). |
 | `learner_get_next_task` | Fetching the highest-priority next task (remediation stack > compressed due review > border probe > frontier). |
-| `learner_get_mastery` | Checking student profile, per-node FIRe state, gated nodes, active remediation stack, and recent attempts. |
-| `learner_record_attempt` | Logging a graded attempt (`diagnosis`, `assisted`, `is_placement`) and running FIRe downward credit + upward failure penalties. |
+| `learner_get_mastery` | Checking student profile, per-node FIRe state, gated nodes, active remediation stack, and due topics. |
+| `learner_record_attempt` | Logging a graded attempt (`diagnosis`, `assisted`, `is_placement`) and running FIRe downward credit (with early-review timeliness discount) + upward failure penalties. |
 | `learner_push_or_pop_remediation` | Pushing a remediation target onto `remediation_stack` or popping it after unguided bridge mastery. |
 | `learner_export_session` | Exporting grounded session mastery, FIRe-gated nodes, misconceptions, and contrast axes for Mode E flashcards & recap sheets. |
 | `sim_run_rinse_report` | Running the sandboxed 5-stage multi-pass simulator (`strong`, `parrot`, `normal`, `weak`) to rinse and flag questions. |

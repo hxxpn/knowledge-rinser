@@ -257,3 +257,35 @@ def test_spaced_repetition_compression_and_remediation_priority() -> None:
         m = get_learner_mastery(db, "fast_s", SCOPE_ID, current_day=5.0)
         assert len(m["remediation_stack"]) == 1
         assert len(m["due_topics"]) == 6
+
+
+def test_fire_early_review_timeliness_discount() -> None:
+    """Math Academy FIRe Rule #2: early implicit reps are discounted; due implicit reps get full credit."""
+    with KnowledgeRinserDB(":memory:") as db:
+        seed_memory_paging(db)
+        db.upsert_student("n1", "Normal", archetype="normal", ability=1.0)
+        # Child lookup_indirection was just practiced on day 0.0 and is not due until day 10.0
+        db.save_mastery(
+            {
+                "student_id": "n1",
+                "node_id": "lookup_indirection",
+                "status": "mastered",
+                "reps": 2.0,
+                "mastery_score": 0.90,
+                "due_day": 10.0,
+                "last_seen_day": 0.0,
+                "consecutive_unguided_passes": 2,
+                "failure_notes": [],
+            }
+        )
+        # Early implicit rep on day 1.0 (only 10% of scheduled interval elapsed -> discounted!)
+        early = propagate_fire_credit(db, "n1", "basic_paging_model", current_day=1.0, base_credit=1.0)
+        early_entry = next(p for p in early["propagated"] if p["node_id"] == "lookup_indirection")
+        assert early_entry["timeliness_discount"] < 0.5
+        assert early_entry["credit_added"] < early_entry["path_weight"]
+
+        # Due implicit rep on day 12.0 (past due_day -> full timeliness_discount == 1.0)
+        due = propagate_fire_credit(db, "n1", "basic_paging_model", current_day=12.0, base_credit=1.0)
+        due_entry = next(p for p in due["propagated"] if p["node_id"] == "lookup_indirection")
+        assert due_entry["timeliness_discount"] == 1.0
+        assert due_entry["credit_added"] == due_entry["path_weight"]
