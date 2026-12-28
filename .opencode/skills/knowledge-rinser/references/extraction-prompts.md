@@ -1,6 +1,12 @@
 # Holistic Knowledge Graph Extraction & Floor-Breaking Prompts
 
-Use these structured prompt templates during **Mode A (Extract & Build a Knowledge Graph)** and **Mode C Step 5 (Dynamic Floor-Breaking)**. Every output maps directly onto the 9 SQLite tables and 12 MCP tools of `knowledge-rinser`.
+Use these templates for **Mode A** builds and **Mode C** horizon expansion and remedial bridges. They are planning artifacts. Check `describe_tool` before saving. Pass decoded objects such as `worked_example`, `rubric` and `verifier_spec` without database `_json` suffixes.
+
+## Discovery-Driven Decomposition & Coverage
+
+Define the outcome (Prompt 1). Discover mechanisms with `kg-researcher` (Pass A), canonicalize and connect them with `kg-connector` (Prompts 3–4), then decompose, author and challenge the bank (Passes B–D). Audit the persisted graph (Prompt 6). Revisit discovery whenever a case exposes an unexplained assumption. Use the same process for new branches and bridges.
+
+**No quotas.** Source count, graph size, KP count, question count and word count cannot establish completeness. Keep a working coverage table: `engineering outcome → sourced claim → mechanism/invariant → plausible wrong model → discriminating observation → node/KP → practice and independent evidence → unresolved gap`. Carry rows across branches. Record justified exclusions at the scope boundary. Never use the planning table as an MCP payload.
 
 ---
 
@@ -15,39 +21,32 @@ Define a 3-Zone Scope Contract and explicit Abstraction Axioms for:
   TARGET_OUTCOME: <what concrete engineering mechanisms the learner must hold & compare>
 
 REQUIREMENTS:
-1. Select a primary Spine Source plus 1-3 supporting sources across roles:
+1. Select a primary Spine Source and fill evidence gaps across roles:
    - spine (primary narrative anchor)
    - feeder (unstated foundational prerequisites)
    - spec (ground-truth RFC / ISA / formal spec)
    - contrast (alternative authority emphasizing trade-offs & failure modes)
 2. Partition the domain into 3 explicit zones:
-   - Zone 1 (core): 4-10 primary mastery targets (Bloom ceiling L3 or L4).
-   - Zone 2 (load_bearing_basic / floor_boundary): 2-5 prerequisites directly required to hold Zone 1 cleanly.
-   - Zone 3 (horizon): 2-4 adjacent/advanced topics intentionally OUT of mastery scope (used only for CONTRASTS_WITH boundaries).
-3. Author 2-4 Abstraction Axioms ("Leaps of Faith"):
-   - Each axiom MUST specify: axiom_id, statement, guarantees[], out_of_scope_boundary.
-   - Everything below out_of_scope_boundary is a hard stopping wall (never decompose further).
-4. Set mastery_gate_json with allow_assisted_mastery: false, min_unguided_passes: 2, and max_bloom: "L4".
-5. Pass abstraction_axioms as an array of clear plain-text contract strings (each naming what is taken on faith AND what lower layer is explicitly out of scope) matching kg_create_scope.
+   - Zone 1 (core): all mechanisms and interactions needed to achieve the stated outcomes.
+   - Zone 2 (load_bearing_basic / floor_boundary): the full prerequisite chains down to Layer-0 fundamentals.
+   - Zone 3 (horizon): connected, ungraded stubs for adjacent or deeper outcomes the learner can later choose to explore.
+3. State Abstraction Axioms as plain-text contracts naming the guarantee and the lower layer outside scope. Never decompose below them. Distinguish a skill the learner must demonstrate from a guarantee taken on faith.
+4. Map canonical node IDs to independently learnable branches in mastery_gate.strands. Require independent evidence and cap Bloom at L4. Preserve existing scope settings on expansion.
 
-OUTPUT FORMAT (JSON ready for kg_create_scope):
+OUTPUT FORMAT (keep zone_sketch for planning; omit it from kg_create_scope):
 {
   "scope_id": "<snake_case_id>",
   "title": "<concise title>",
   "spine_source": "<primary book/chapters or canonical reference>",
   "abstraction_axioms": [
-    {
-      "axiom_id": "ax_...",
-      "statement": "...",
-      "guarantees": ["..."],
-      "out_of_scope_boundary": "..."
-    }
+    "ax_...: <statement and guarantees>; outside scope: <lower layer>"
   ],
   "mastery_gate": {
     "min_unguided_passes": 2,
     "allow_assisted_mastery": false,
     "max_bloom": "L4",
-    "require_anti_echo_perturbation": true
+    "require_transfer_or_trace": true,
+    "strands": {"<canonical_node_id>": "<branch>"}
   },
   "zone_sketch": {
     "core": ["..."],
@@ -67,7 +66,7 @@ OUTPUT FORMAT (JSON ready for kg_create_scope):
 
 ---
 
-## Prompt 2: Multi-Source Knowledge Front Harvest
+## Prompt 2: Pass A — Deep Domain & Source Discovery
 
 **Use when:** Extracting candidate concept nodes from the triangulated sources before canonicalization.
 
@@ -80,18 +79,30 @@ Harvest candidate concept nodes for scope <scope_id> using multi-source triangul
   CONTRASTING: <contrasting authorities>
   ABSTRACTION_AXIOMS: <paste axioms from Prompt 1>
 
-FOR EACH CANDIDATE CONCEPT, EXTRACT:
-- candidate_name & aliases seen across sources
-- operational_mental_model: 2-3 crisp sentences describing HOW the mechanism works in state/time/space (NO vague textbook slogans)
-- failure_modes: 1-3 concrete ways this mechanism breaks or degrades
-- adjacent_contrasts: concepts learners commonly confuse this with (false friends or competing designs)
-- implicit_prerequisites: lower-level skills the spine assumes without teaching (stop at ABSTRACTION_AXIOMS!)
-- sources: array of {role, title, locator, claim} (GROUNDED_IN provenance)
-- proposed_zone: core | load_bearing_basic | floor_boundary | horizon
+Follow meaningful system paths end to end: initiation, normal operation, contention,
+partial progress, failure, recovery and observable outcomes. Follow state, control,
+ownership and timing across boundaries. Look for missing branches in the source spine.
+Check normative guarantees against primary specs and versioned implementations,
+including tests, code paths, design proposals and papers. Separate required behavior
+from implementation choices. Record disagreement, version scope and missing evidence.
 
-HARD CONSTRAINTS:
-- Do NOT create concepts below any Abstraction Axiom.
-- Flag any concept that spans > 1 major mechanism so Prompt 3 can split it.
+FOR EACH CANDIDATE, DISCOVER THE RELEVANT EVIDENCE:
+- Facts: entities, units, state owners and contract vocabulary needed to reason.
+- Causal Mechanisms: trigger -> state change -> downstream effect; explain why each link holds.
+- Non-Negotiable Invariants & Violation Symptoms: what must remain true, who enforces it,
+  the earliest observable violation and its downstream consequences.
+- Operational Procedures: preconditions, decisions, ordering, observation and recovery steps.
+- Boundary Conditions: empty/full, concurrent, delayed, interrupted or partially completed work.
+- Plausible Engineer Misconceptions: a plausible shortcut, where it works and where it fails.
+- False-Friend Distinctions: similar symptoms with different causes; the decisive observation.
+- Cross-Mechanism Compositions: what emerges only when mechanisms interact across branches.
+- Constraint Trade-Offs: which guarantee, cost or bottleneck changes under a fixed workload.
+- Unfamiliar Transfer: a new setting that preserves the same governing relationship.
+
+RETURN candidate_name, aliases, proposed zone, evidence above, implicit prerequisites
+down to the axioms, and sources as {role, title, version, locator, claim} per finding.
+Use exact sections or repository revision + path + symbol. Flag conjectures for research.
+Keep independent mechanisms and their emergent interactions distinguishable.
 ```
 
 ---
@@ -109,12 +120,13 @@ RULES:
    - Collapse naming variants referring to the exact same operational mechanism into one canonical snake_case node_id.
    - Record merged aliases in mental_model_notes (e.g., "Also called physical frame / page frame").
 2. PRESERVE FALSE FRIENDS (NEVER MERGE):
-   - If two terms sound similar or co-occur but have DIFFERENT causes, triggers, or failure modes (e.g., TLB Miss vs Page Fault; Internal vs External Fragmentation; Flow Control vs Congestion Control; Concurrency vs Parallelism), keep them distinct OR explicitly model both and emit a CONTRASTS_WITH edge naming the exact comparison axis.
-3. SPLIT OVERLOADED NODES:
-   - If a candidate requires > 4 Knowledge Points to teach cleanly, split it into cohesive sibling/chained nodes (e.g., split "Paging" into single_level_paging, page_table_entry_bits, tlb_translation_cache, multi_level_page_tables).
+   - Keep different causes, triggers or failure modes distinct. Link via CONTRASTS_WITH and name the decisive axis (e.g., TLB miss vs page fault: cached translation availability vs ability to complete the access).
+3. SPLIT BY INDEPENDENT FAILURE, PRESERVE COMPOSITION:
+   - Separate reusable mechanisms with different prerequisites or independently diagnosable failure paths. Keep closely related steps together where separating them would obscure why the mechanism works.
+   - If composition creates a new failure or guarantee, preserve a synthesis KP, or a distinct interaction node when it has its own learning outcome. Link every required component. Reject wrappers that merely repeat their children.
 4. ASSIGN BEDROCK & DIFFICULTY:
    - Mark axiom-adjacent floor nodes: node_role = "floor_boundary", expansion_status = "bedrock", bedrock_tier = 1. Mark expandable floor/load-bearing basics: expansion_status = "unexpanded", bedrock_tier = 0.
-   - Assign difficulty > 0.0 calibrated to Normal learner = 1.00 and Weak learner = 0.35 (recommended range: 0.30–0.50 basics/floor -> 0.55–0.90 core -> 1.05–1.25 horizon, so Normal compresses via FIRe while Weak triggers the learning_speed < 1.0 explicit-review gate).
+   - Assign positive difficulty based on prerequisite load and reasoning required. Recalibrate against rinse evidence. Never tune difficulty just to obtain implicit credit.
    - Assign bloom_ceiling in {L1, L2, L3, L4} (NEVER L5 or L6).
    - Pass sources as concise citation strings matching kg_upsert_node (e.g., "OSTEP Ch. 18 (spine): linear page tables").
 
@@ -147,56 +159,56 @@ ENCOMPASSING WEIGHT CALIBRATION GUIDE:
 
 VERIFY BEFORE EMITTING:
 1. PREREQUISITE and ENCOMPASSING each individually have ZERO cycles (strict DAGs).
-2. Every core node is reachable from at least one floor_boundary / load_bearing_basic / bedrock node via PREREQUISITE paths.
-3. Every core node has >= 1 CONTRASTS_WITH edge.
-4. No PREREQUISITE edge jumps > 0.60 difficulty without an intermediate node.
+2. Trace every required branch of every node backward via PREREQUISITE to a justified Layer-0 fundamental. Include interactions, bridges and horizon stubs. An accidental zero-indegree node is an island. A known path down one branch cannot excuse a missing dependency on another.
+3. Search across branches for reused operations, confusable symptoms and emergent behavior. Justify each contrast with a distinguishing condition, each encompassing weight with actual practice, and each prerequisite with what fails without it. Avoid filler links.
+4. Investigate hidden difficulty jumps and missing intermediate reasoning before adding nodes. Horizon stubs may depend on learned concepts; no current core outcome may require an ungraded horizon.
 
 OUTPUT FORMAT:
-Array of edge objects ready for kg_upsert_edge.
+Array of edge objects ready for kg_upsert_edge, plus separate path proofs and unresolved islands for review.
 ```
 
 ---
 
-## Prompt 5: 10x Fine Scaffolding Lesson & KP Generator
+## Prompt 5: Author and challenge the lesson bank
 
-**Use when:** Expanding each `core`, `load_bearing_basic`, or `floor_boundary` node into 3–4 Knowledge Points and Bloom L1–L4 questions (`kg_upsert_kp_and_question`).
+Use the Pass A evidence, canonical IDs, adjacent branches, root paths, node ceiling and axioms. Apply `references/bloom-l1-l4-rubric.md`. Repeat for every teachable node, including foundations and interaction nodes.
 
-```text
-SYSTEM / TASK:
-Author a 10x fine-scaffolding lesson for node <node_id> in <scope_id>.
-Reference references/bloom-l1-l4-rubric.md strictly.
+### Pass B — Natural KP Decomposition
 
-CONTEXT:
-- Node summary & mental_model_notes: <paste>
-- Prerequisites: <paste>
-- Contrasts_with neighbors: <paste>
-- bloom_ceiling: <L1|L2|L3|L4>
-- Abstraction Axioms: <paste>
+- Identify what the learner must be able to explain, do, diagnose and transfer. Split KPs where mechanisms can fail independently, a prerequisite can be isolated, or simultaneous state changes overload working memory. Merge differences that are merely terminological. Test the split: could a learner understand one part while holding a plausible wrong model of the other?
+- Sequence by dependency. Preserve a culminating synthesis KP when combining mechanisms yields emergent behavior. Make the integrative case independently accessible for `FAST_TRACK`. Choose `full_worked`, `faded_steps`, `guided_prompt` or `independent` according to needed support. Never force a lesson through every support label or Bloom level.
+- Write a `micro_read` sized to genuine clarity. Explain the problem, mechanism, invariant, limits and observable consequences. Pair it with a `worked_example` containing a scenario, labeled subgoals with causal explanations, and a final result. Show the state diagram, timeline, pseudocode or source code path that makes the difficult transition visible. Cite specific implementations while teaching general mechanisms in language-neutral terms unless the language is requested or inherent.
+- Assign `kp_id`, `node_id`, teaching-order `kp_index`, `title`, `bloom_level`, `scaffolding_level` and only the `key_prerequisites` that this step actually needs. Keep worked solutions out of learner-facing assessment prompts.
 
-LESSON STRUCTURE (EXACTLY 3 OR 4 KPs):
-- KP 1 (L1 or L2, scaffolding_level: "full_worked"): Build the core mental picture & invariant.
-- KP 2 (L2, scaffolding_level: "faded_steps"): Concrete trace / ASCII visual / language-agnostic pseudocode execution (use a specific language ONLY if explicitly specified by the user).
-- KP 3 (L3, scaffolding_level: "guided_prompt"): Full parameter application or fault handling.
-- KP 4 (L4 if bloom_ceiling == L4 else L3, scaffolding_level: "independent"): Bug diagnosis or constraint-bound comparison along a CONTRASTS_WITH axis.
+### Pass C — Question Families by Diagnostic Value (Bare-Bones & Strict)
 
-FOR EACH KP, AUTHOR:
-1. micro_read: 60-120 words, crisp, operational, zero fluff.
-2. worked_example_json: {scenario, subgoals: [{label, explanation, trace}], code_snippet, code_lang, final_result}.
-   - Use subgoal labels explicitly ("Subgoal 1: ...", "Subgoal 2: ...").
-   - Default to language-agnostic pseudocode (code_lang: "pseudocode") + compact ASCII state diagrams. NEVER introduce language-specific stdlib trivia (e.g., Python hash(), bisect_left, Java hashCode) unless the user explicitly asked for that language.
-3. key_prerequisites_json: specific prerequisite node_id(s) this exact KP depends on.
-4. 2-3 Questions per KP:
-   - At least 1 initial check (intro_probe / trace / fill_in / apply / analyze).
-   - At least 1 anti-echo perturbation (question_kind: "perturbation", is_anti_echo: 1) that shifts parameters, injects a fault, or tests a false-friend distinction.
-   - At least 1 clean unguided transfer question (question_kind: "transfer", is_anti_echo: 1) reserved for post-hint re-verification or remediation return.
-   - Every question MUST include complete expected_answer, rubric_json (with parrot_traps & localized_gap_signals), verifier_spec_json, and rinse_status: "draft".
+Write **strict, bare-bones technical questions**—never fictional real-world stories (no museums, bakeries, ferries, orchards, clinics, or retail parables). State actors, sets, and timelines directly (`Nodes = {A, B, C}`, `P1, P2`, `Group G = {A, B}`, `t1, t2, t3`). Use the same question standard across regular lessons and assessments.
 
-HARD CONSTRAINTS:
-- NEVER exceed node.bloom_ceiling or L4.
-- NEVER introduce > 2 novel variables/concepts simultaneously in a single KP (protect Weak archetype working_memory_slots = 2).
-- ALWAYS keep questions & traces language-agnostic unless a target language was explicitly specified by the user or is the subject itself.
-- Verify all arithmetic and state traces by hand before emitting.
-```
+| Family | Evidence to demand |
+| :--- | :--- |
+| **Definition & Concept Identification (Non-Concrete `L1`–`L2`)** | Match a precise definition, invariant, or guarantee to its concept, or discriminate close false-friend definitions. |
+| **Mechanism / Fault Classification (`L2`)** | Given a minimal formal behavior or violation, identify which concept, property, or anomaly applies. |
+| **Bare-Bones Timeline / State Trace (`L2`–`L3`)** | Given explicit initial state + numbered events `t1..tk`, determine the exact resulting state, delivered set, or failing step. |
+| **Counterexample / Invariant Breakdown (`L3`)** | Identify the sequence or step that violates a stated guarantee. |
+| **Failure / Symptom Isolation (`L3`–`L4`)** | Determine which upstream state(s) remain consistent with an observed symptom (e.g., timeout vs. crash vs. partition) and what observation separates them. |
+| **Assumption Perturbation & Trade-Offs (`L3`–`L4`)** | Change one explicit rule, ordering, or capacity bound and identify what guarantee changes or breaks. |
+
+**Strict Formatting Rules:**
+- **No forced essays on MCQs:** Multiple-choice questions (`Choose one` / `Select all that apply`) are answered by selecting the option(s). Never append `"State which option(s) hold and explain the causal mechanism"` to an MCQ, and never stack 3 open-ended elaboration essays back-to-back.
+- **Atomic, non-overlapping MCQ options:** Each option must state one crisp, falsifiable claim. Never mix a wrong outcome with a half-true `"because ..."` clause where all options apply in some way.
+- **Unified bank:** Placement, quizzes, milestone exams, and regular practice share the exact same `L1`–`L4` question pool.
+
+For `kg_upsert_kp_and_question`, give each question a unique `question_id`, self-contained `prompt`, supported `question_kind`, `bloom_level` within the node ceiling and L1–L4, complete `expected_answer`, `rubric`, `verifier_spec` and `rinse_status: "draft"`. Mark genuine changed cases `is_anti_echo: true`. Include `must_demonstrate`, `parrot_traps` and `localized_gap_signals` in the rubric.
+
+### Pass D — Adversarial Misconception & Coverage Audit
+
+**Construct plausible incorrect mental models; if a learner holding an incorrect mental model can pass the questions by pattern-matching or arithmetic, the bank is incomplete—add a discriminating question.**
+
+1. For each coverage row, answer as a capable engineer with the wrong assumption. Try copying the example, guessing a label, giving the right number with an inverted cause, and stringing together verifier keywords. Also try a sound explanation in unfamiliar words.
+2. Find the smallest changed condition where the correct model and the mistaken one predict different behavior. Demand the discriminating observation and why it follows. Repair the prompt, rubric and verifier together; retest both models.
+3. Walk the entire system across branch boundaries. Check normal operation, failure and recovery, false friends, trade-offs and unfamiliar transfer against the original outcomes. Trace each claim to a source and each tested prerequisite to instruction. Return uncovered rows to the relevant pass. Report unresolved gaps explicitly; never declare completeness from a count or simulator score.
+
+**Worked synthesis example — buffered writes and backpressure.** A learner believes “writable means the entire queue drains.” A small successful write fits both models. Give a large queued frame, a transport accepting only a prefix, and a producer that keeps enqueueing while the peer stalls. Ask which bytes remain owned by the application, why the queue grows despite successful writes, and how pausing the producer at a high-water mark changes the failure. A sound answer preserves the unsent suffix, distinguishes readiness from completion, and traces arrival rate versus drain rate. A separate transfer case can change the sink to a bounded worker queue and ask which ownership guarantee still applies.
 
 ---
 
@@ -206,25 +218,27 @@ HARD CONSTRAINTS:
 
 ```text
 SYSTEM / TASK:
-Audit the persisted knowledge graph for <scope_id> against all 5 Coherence Invariants.
+Audit the persisted knowledge graph for <scope_id> against the scope outcomes and Pass D.
 
-INPUT: <JSON output of kg_get_knowledge_front>
+INPUT: <kg_get_knowledge_front, kg_get_node_detail, kg_get_prerequisites, coverage table>
 
 CHECKLIST:
 1. FLOOR CONNECTIVITY:
-   - Is every `core` node reachable along directed PREREQUISITE paths starting from `floor_boundary`, `load_bearing_basic`, or `bedrock`?
-   - List any disconnected or orphan nodes.
+   - For every node show how each required chain reaches a justified Layer-0 root via PREREQUISITE. Check horizon_nodes as well as layers. Report ungrounded roots, missing dependencies and islands even when a summary audit passes.
+   - Distinguish graph connectivity from learner solidity. A learner must demonstrate each required foundation and reconnect any formerly disconnected upper pass through fresh synthesis.
 2. HIDDEN LEAP DETECTION:
    - Flag any PREREQUISITE edge (`src -> dst`) where (dst.difficulty - src.difficulty) > 0.60 or Bloom jumps > 1 tier without intermediate KPs.
-   - Propose an intermediate `load_bearing_basic` node or finer KP split.
-3. TRADE-OFF SYMMETRY:
-   - Does every `core` node have >= 1 `CONTRASTS_WITH` edge with a concrete engineering axis (not generic "pros and cons")?
+   - Inspect the missing reasoning. Add an intermediate load_bearing_basic node or split a KP if a genuine gap exists.
+3. CROSS-BRANCH COVERAGE:
+   - Are false friends and alternatives linked along decisive engineering axes? Are emergent interactions taught, and ENCOMPASSING weights grounded in actual exercised skills?
 4. DAG ACYCLICITY:
    - Confirm PREREQUISITE and ENCOMPASSING each individually contain zero cycles. If any near-cycle conceptual tension exists, confirm it is cleanly split into L2 operational vs L4 synthesis nodes.
 5. EDC & AXIOM BOUNDARY CHECK:
    - Confirm no duplicate synonym nodes exist.
    - Confirm false friends are separated and contrasted.
-   - Confirm ZERO nodes decompose concepts below scopes.abstraction_axioms_json.
+   - Confirm no nodes decompose concepts below abstraction_axioms.
+6. DIAGNOSTIC COVERAGE:
+   - Match persisted lessons and fresh questions against the coverage table. Flag a gap if a wrong model survives, a question leaks its method, or an outcome lacks independent evidence.
 
 OUTPUT:
 - PASS/FAIL per invariant
@@ -235,7 +249,7 @@ OUTPUT:
 
 ## Prompt 7: Dynamic Floor-Breaking Autopsy & Bridge Synthesis
 
-**Use when:** A learner gets `LOST` (or repeated `LOCALIZED_GAP`) on KP 1 of a `floor_boundary` or `load_bearing_basic` node during Mode C tutoring.
+**Use when:** `LOST` or repeated `LOCALIZED_GAP` reveals an implicit prerequisite at the lowest unresolved step during Mode C.
 
 ```text
 SYSTEM / TASK:
@@ -245,33 +259,32 @@ INPUT:
 - Failed parent node: <parent_node_id> (expansion_status: <must NOT be 'bedrock'>)
 - Failed KP & question: <prompt + expected_answer>
 - Learner's ACTUAL wrong answer: <verbatim answer_text>
-- Scope Abstraction Axioms: <paste scopes.abstraction_axioms_json>
+- Scope Abstraction Axioms: <paste abstraction_axioms>
 - Existing floor nodes: <paste from kg_get_prerequisites>
 
 STEP 1 — ERROR AUTOPSY (NO GUESSING, USE ACTUAL WRONG ANSWER):
 - Pinpoint the exact broken mental model shown in answer_text (do NOT drop to trivial softball arithmetic unless arithmetic itself broke).
-- List 1-3 candidate implicit micro-prerequisites ordered from highest (closest to parent_node_id) to lowest.
+- Trace plausible missing prerequisites from the failed parent down toward a known anchor.
 
 STEP 2 — AXIOM GUARD CHECK (HARD STOP):
 - Compare each candidate micro-prerequisite against Abstraction Axioms.
-- If a candidate falls inside any axiom's `out_of_scope_boundary`:
+- If bedrock_tier=1, expansion_status="bedrock", or a candidate crosses an axiom boundary:
   STOP immediately. Do NOT create a node for it. Output an "Axiom Restatement Script" that states the black-box contract cleanly and bridges upward.
 
-STEP 3 — FAST BINARY PROBE PLAN (TO LOCATE KNOWN ANCHOR):
-- Write 1-2 ultra-short (<30 sec), concrete binary probes to test the candidate chain and identify the learner's Known Anchor.
+STEP 3 — LOCATE A KNOWN ANCHOR:
+- Ask a focused prediction and why it follows. Stop once the learner's explanation separates a known mechanism from the missing one.
 
 STEP 4 — BRIDGE NODE SYNTHESIS (ONLY AFTER PROBE CONFIRMS GAP ABOVE AXIOMS):
-Emit a minimal payload for `kg_expand_floor_node`:
-- 1 (at most 2) canonicalized `dynamic_remedial` node(s), difficulty <= parent.difficulty - 0.15, bloom_ceiling <= L3.
+Reuse an existing canonical node if possible. Otherwise emit a payload for `kg_expand_floor_node` with `node_id` (parent), `reason` (gap and axiom check), and `sub_nodes[]` containing `node_id`, `title`, `kps[].questions[]` and `depends_on` for known anchors. Check the result:
+- Canonical `dynamic_remedial` nodes limited to the demonstrated gap, easier than the parent, bloom_ceiling <= L3.
 - PREREQUISITE edge: bridge_node_id -> parent_node_id (and known_anchor -> bridge_node_id if applicable).
 - ENCOMPASSING edge: parent_node_id -> bridge_node_id (weight w in (0, 1]).
-- 2-3 crisp KPs (micro_read + worked_example + anti-echo trace + fresh transfer question) targeting the exact broken sub-skill.
-- Explicit `axiom_check_note` proving the bridge stays strictly above all Abstraction Axioms.
+- KPs sized by Pass B, with worked causal explanations, diagnostic perturbations and fresh transfer. Verify root paths, apply Pass D and rinse before use.
 ```
 
-### Worked Example (Dynamic Floor-Breaking on `bit_slicing_powers_of_two` / `single_level_paging`)
-- **Wrong Answer on 24-bit VA / 2 KiB pages:** *"24 bits divided by 2 KiB is 12 pages."*
-- **Autopsy:** Learner treated address bit width (`24`) as a byte count instead of an exponent (`2^24` addressable bytes).
-- **Axiom Check:** Address cardinality (`N` bits index `2^N` distinct byte slots) is strictly **above** `ax_flat_ram` and `ax_binary_arithmetic` (does not touch transistors/gates) → safe to expand!
-- **Binary Probe:** *"If a street only uses 3 binary digits (`000` through `111`) for house numbers, how many unique houses can it number?"*
-  - If learner answers `8` (`2^3`), **Known Anchor** = small binary counting; gap is scaling to KiB/MiB powers of two (`2^10 = 1 KiB`, `2^20 = 1 MiB`) → synthesize single bridge node `address_space_powers_of_two` (`node_role: "dynamic_remedial"`, `difficulty: 0.55`, `bloom_ceiling: "L2"`), push onto `remediation_stack`, remediate, pop, and re-test `single_level_paging` with a fresh 20-bit / 4 KiB transfer question!
+### Worked example: a TLB miss on a resident mapping
+- **Wrong answer:** “The lookup missed, so the OS has to read the page from disk.”
+- **Autopsy:** The learner may conflate a cached translation with the mapped data, or assume that every exception implies disk I/O. Test which inference failed.
+- **Axiom check:** Assume a hardware page-table walker and a working memory interface. Their physical implementation stays outside scope.
+- **Probe:** “A valid, readable mapping still points to a resident frame. Only the cached translation was evicted. What must be recovered for a read, and where can the walker find it?”
+- **Bridge:** If the learner knows what a page table stores but confuses translation eviction with data eviction, connect that anchor to a bridge on independent lifetimes. After unguided mastery, revisit the parent with a resident, read-only mapping and an attempted write. Require the reason access can fail even though no disk fetch is needed.

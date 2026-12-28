@@ -4,12 +4,15 @@ $ErrorActionPreference = "Stop"
 
 $RepoDir = (Resolve-Path $PSScriptRoot).Path.Replace('\', '/')
 $SkillDst = Join-Path $HOME ".config\opencode\skills\knowledge-rinser"
+$AgentDst = Join-Path $HOME ".config\opencode\agents"
 $ConfigPath = Join-Path $HOME ".config\opencode\opencode.jsonc"
 $DbPath = "$RepoDir/data/knowledge_rinser.db"
 
-Write-Host "1/3 Installing global skill to $SkillDst ..."
+Write-Host "1/3 Installing global skill ($SkillDst) & Sol + Neon subagents ($AgentDst) ..."
 New-Item -ItemType Directory -Force -Path $SkillDst | Out-Null
 Copy-Item -Path (Join-Path $PSScriptRoot "skill\*") -Destination $SkillDst -Recurse -Force
+New-Item -ItemType Directory -Force -Path $AgentDst | Out-Null
+Copy-Item -Path (Join-Path $PSScriptRoot ".opencode\agents\*.md") -Destination $AgentDst -Force
 
 Write-Host "2/3 Ensuring uv environment & running tests ..."
 Push-Location $PSScriptRoot

@@ -4,12 +4,14 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DST="${HOME}/.config/opencode/skills/knowledge-rinser"
+AGENT_DST="${HOME}/.config/opencode/agents"
 CONFIG_PATH="${HOME}/.config/opencode/opencode.jsonc"
 DB_PATH="${REPO_DIR}/data/knowledge_rinser.db"
 
-echo "1/3 Installing global skill to ${SKILL_DST} ..."
-mkdir -p "${SKILL_DST}"
+echo "1/3 Installing global skill (${SKILL_DST}) & Sol + Neon subagents (${AGENT_DST}) ..."
+mkdir -p "${SKILL_DST}" "${AGENT_DST}"
 cp -R "${REPO_DIR}/skill/." "${SKILL_DST}/"
+cp "${REPO_DIR}/.opencode/agents/"*.md "${AGENT_DST}/"
 
 echo "2/3 Running pytest via uv ..."
 (cd "${REPO_DIR}" && uv run --project . pytest -q)
